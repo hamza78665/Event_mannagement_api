@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Event Booking and Notification API
 
 A comprehensive FastAPI backend for event management with real-time notifications, booking system, and role-based access control.
@@ -243,3 +244,7 @@ alembic upgrade head
 
 MIT
 
+=======
+# Event_mannagement_api
+This is a event mannagement api using socket.io to book seat and sent notification in email when seat is booked 
+>>>>>>> e306d6873391b241db38bbe684e3f37888e3d0f5
