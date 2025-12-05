@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Socket.IO Test Client</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        input {
+            padding: 8px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 200px;
+        }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 4px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .log-entry {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 3px solid #007bff;
+            padding-left: 10px;
+        }
+        .log-error {
+            border-left-color: #dc3545;
+            color: #dc3545;
+        }
+        .log-success {
+            border-left-color: #28a745;
+            color: #28a745;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 Socket.IO Test Client</h1>
+        
+        <div id="status" class="status disconnected">Disconnected</div>
+        
+        <div>
+            <h3>Connection</h3>
+            <input type="number" id="userId" placeholder="User ID" value="1">
+            <button onclick="connect()" id="connectBtn">Connect</button>
+            <button onclick="disconnect()" id="disconnectBtn" disabled>Disconnect</button>
+        </div>
+        
+        <div>
+            <h3>Room Management</h3>
+            <input type="text" id="roomName" placeholder="Room (e.g., event_123)" value="event_1">
+            <button onclick="joinRoom()">Join Room</button>
+            <button onclick="leaveRoom()">Leave Room</button>
+        </div>
+        
+        <div>
+            <h3>Test Events</h3>
+            <button onclick="testBooking()">Simulate Booking Confirmation</button>
+            <button onclick="testAvailability()">Simulate Seat Update</button>
+        </div>
+        
+        <div>
+            <h3>Event Log</h3>
+            <button onclick="clearLog()">Clear Log</button>
+            <div id="log" class="log"></div>
+        </div>
+    </div>
+
+    <script>
+        let socket = null;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function updateStatus(connected) {
+            const statusDiv = document.getElementById('status');
+            const connectBtn = document.getElementById('connectBtn');
+            const disconnectBtn = document.getElementById('disconnectBtn');
+            
+            if (connected) {
+                statusDiv.className = 'status connected';
+                statusDiv.textContent = `Connected (ID: ${socket.id})`;
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+            } else {
+                statusDiv.className = 'status disconnected';
+                statusDiv.textContent = 'Disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+            }
+        }
+
+        function connect() {
+            const userId = document.getElementById('userId').value || 1;
+            
+            log('Connecting to Socket.IO server...', 'info');
+            
+            socket = io('http://localhost:8000/socket.io', {
+                transports: ['websocket', 'polling'],
+                auth: {
+                    user_id: parseInt(userId)
+                },
+                reconnection: true,
+                reconnectionDelay: 1000,
+                reconnectionAttempts: 5
+            });
+
+            socket.on('connect', () => {
+                log('✅ Connected to server!', 'success');
+                updateStatus(true);
+            });
+
+            socket.on('disconnect', (reason) => {
+                log(`❌ Disconnected: ${reason}`, 'error');
+                updateStatus(false);
+            });
+
+            socket.on('connect_error', (error) => {
+                log(`❌ Connection error: ${error.message}`, 'error');
+            });
+
+            socket.on('connected', (data) => {
+                log(`✅ Server confirmed connection: ${JSON.stringify(data)}`, 'success');
+            });
+
+            socket.on('joined_room', (data) => {
+                log(`✅ Joined room: ${data.room}`, 'success');
+            });
+
+            socket.on('left_room', (data) => {
+                log(`ℹ️ Left room: ${data.room}`, 'info');
+            });
+
+            socket.on('booking_confirmed', (data) => {
+                log(`📧 Booking confirmed: ${JSON.stringify(data)}`, 'success');
+            });
+
+            socket.on('seat_availability_updated', (data) => {
+                log(`🪑 Seat availability updated: ${JSON.stringify(data)}`, 'success');
+            });
+
+            socket.on('event_updated', (data) => {
+                log(`📅 Event updated: ${JSON.stringify(data)}`, 'success');
+            });
+
+            socket.on('new_event', (data) => {
+                log(`🆕 New event: ${JSON.stringify(data)}`, 'success');
+            });
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+                log('Disconnected from server', 'info');
+                updateStatus(false);
+            }
+        }
+
+        function joinRoom() {
+            const room = document.getElementById('roomName').value;
+            if (socket && socket.connected) {
+                socket.emit('join_room', { room: room });
+                log(`Attempting to join room: ${room}`, 'info');
+            } else {
+                log('❌ Not connected! Connect first.', 'error');
+            }
+        }
+
+        function leaveRoom() {
+            const room = document.getElementById('roomName').value;
+            if (socket && socket.connected) {
+                socket.emit('leave_room', { room: room });
+                log(`Attempting to leave room: ${room}`, 'info');
+            } else {
+                log('❌ Not connected! Connect first.', 'error');
+            }
+        }
+
+        function testBooking() {
+            if (socket && socket.connected) {
+                log('📧 Simulating booking confirmation...', 'info');
+                // This would normally come from the server
+                log('Note: Real booking confirmations come from the server when you create a booking via API', 'info');
+            } else {
+                log('❌ Not connected! Connect first.', 'error');
+            }
+        }
+
+        function testAvailability() {
+            if (socket && socket.connected) {
+                log('🪑 Simulating seat availability update...', 'info');
+                // This would normally come from the server
+                log('Note: Real updates come from the server when bookings are created/cancelled via API', 'info');
+            } else {
+                log('❌ Not connected! Connect first.', 'error');
+            }
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+    </script>
+</body>
+</html>
+
